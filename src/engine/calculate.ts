@@ -97,6 +97,27 @@ const warningsFor = (
     })
   }
 
+  if (result.compressor.targetEfficiencyClamped) {
+    warnings.push({
+      code: 'eta-target-clamped',
+      severity: 'warning',
+      title: 'Eficiencia volumétrica recortada en el punto requerido',
+      message: `La extrapolación pedía ηv = ${(result.compressor.etaVolumetricTargetRaw * 100).toFixed(1)} % y se limitó a ${(result.compressor.etaVolumetricTarget * 100).toFixed(1)} %. El caudal y la capacidad usan el valor limitado.`,
+    })
+  }
+
+  const plateCapacityW = result.capacityNormalization.originalCapacityW
+  const capacityRatio =
+    result.compressor.capacityW / Math.max(plateCapacityW, 1e-9)
+  if (Math.abs(capacityRatio - 1) > 0.2) {
+    warnings.push({
+      code: 'capacity-at-target',
+      severity: 'info',
+      title: 'Capacidad resultante distinta de la de placa',
+      message: `En el punto requerido el compresor entrega ${result.compressor.capacityW.toFixed(0)} W frente a ${plateCapacityW.toFixed(0)} W de placa. El caudal se obtiene de ηv(PR) · V_barrido · ρ_succión; la capacidad es su consecuencia, no una entrada.`,
+    })
+  }
+
   if (result.compressor.targetPressureRatio > 10) {
     warnings.push({
       code: 'high-pressure-ratio',
@@ -360,8 +381,12 @@ export const calculate = (
   ) {
     throw new Error('El efecto frigorífico del evaporador no es válido')
   }
+  // El caudal lo fija el compresor, no la capacidad declarada: en el punto
+  // requerido m = ηv(PR) · V_barrido · ρ_succión. La capacidad que resulta
+  // (m · Δh) es una consecuencia del punto, no una entrada. Así el motor
+  // coincide con lo que documenta el README y con la física de la máquina.
   const massFlowGuess =
-    capacityNormalization.capacityW / (initialEvaporatorEffect * 1000)
+    efficiency.etaTarget * sweptVolumeM3s * targetSuctionIn.densityKgM3
   let capillary: CapillaryResult
   let targetSuction = targetSuctionIn
   let targetLiquidEnthalpyKJkg = targetLiquidIn.enthalpyKJkg
@@ -432,7 +457,9 @@ export const calculate = (
           throw new Error('El efecto frigorífico del evaporador no es válido')
         }
         const nextMassFlow =
-          capacityNormalization.capacityW / (evaporatorEffect * 1000)
+          efficiency.etaTarget *
+          sweptVolumeM3s *
+          suctionForIteration.densityKgM3
         const nextSimulation = simulateCapillaryLength(diameterMm, {
           ...operatingBase,
           massFlowKgS: nextMassFlow,
@@ -548,6 +575,8 @@ export const calculate = (
       capacityW,
       etaVolumetricRef: efficiency.etaRef,
       etaVolumetricTarget,
+      etaVolumetricTargetRaw: efficiency.etaTargetRaw,
+      targetEfficiencyClamped: efficiency.targetClamped,
       clearanceRatio: efficiency.clearanceRatio,
       referencePressureRatio,
       targetPressureRatio,

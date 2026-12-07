@@ -14,17 +14,19 @@ const isViable = (candidate: CapillaryCandidate, options: RankOptions) =>
   candidate.lengthM >= options.minViableLengthM &&
   candidate.lengthM <= options.maxViableLengthM
 
+const outsideDistance = (candidate: CapillaryCandidate, options: RankOptions) =>
+  candidate.lengthM < options.minViableLengthM
+    ? (options.minViableLengthM - candidate.lengthM) /
+      options.minViableLengthM
+    : candidate.lengthM > options.maxViableLengthM
+      ? (candidate.lengthM - options.maxViableLengthM) /
+        options.maxViableLengthM
+      : 0
+
 const scoreCandidate = (candidate: CapillaryCandidate, options: RankOptions) => {
   const safeLength = Math.max(candidate.lengthM, 0.01)
   const lengthDistance = Math.abs(Math.log(safeLength / options.designLengthM))
-  const outsideRange =
-    candidate.lengthM < options.minViableLengthM
-      ? (options.minViableLengthM - candidate.lengthM) /
-        options.minViableLengthM
-      : candidate.lengthM > options.maxViableLengthM
-        ? (candidate.lengthM - options.maxViableLengthM) /
-          options.maxViableLengthM
-        : 0
+  const outsideRange = outsideDistance(candidate, options)
   const diameterBalance = candidate.diameterMm < 0.55 ? 0.22 : 0
   return lengthDistance + outsideRange * 2.4 + diameterBalance
 }
@@ -69,8 +71,21 @@ export const rankCandidates = (
   if (candidates.length === 0) return []
   const ranked = [...candidates].sort(
     (a, b) => {
+      // La ventana de fabricación manda: un tubo de 7 m no es una solución
+      // práctica aunque no se bloquee. Solo se sale de ella si no hay ninguna
+      // alternativa viable.
+      const aViable = isViable(a, options)
+      const bViable = isViable(b, options)
+      if (aViable !== bViable) return aViable ? -1 : 1
+      // Si ninguna entra en la ventana, gana la que está más cerca de ella:
+      // un tubo de 4,9 m es menos malo que uno de 11 m aunque se bloquee.
+      if (!aViable) {
+        const distanceDifference =
+          outsideDistance(a, options) - outsideDistance(b, options)
+        if (Math.abs(distanceDifference) > 1e-9) return distanceDifference
+      }
       // Un tubo bloqueado no alcanza la presión de evaporación: solo puede
-      // recomendarse si no queda ninguna alternativa que sí llegue.
+      // recomendarse si no queda ninguna alternativa viable que sí llegue.
       if (a.choked !== b.choked) return a.choked ? 1 : -1
       if (options.preferredDiameterMm !== undefined) {
         const aPreferred =
@@ -85,19 +100,19 @@ export const rankCandidates = (
   return ranked.map((candidate, index) => {
     const base = noteFor(candidate, options)
     if (index === 0) {
-      if (candidate.choked) {
-        return { ...candidate, ...base, status: 'recommended' }
-      }
       if (base.status === 'alternative') {
         return {
           ...candidate,
+          ...base,
           status: 'recommended',
-          note: 'Mejor equilibrio entre longitud, diámetro y tolerancias.',
+          note: candidate.choked
+            ? base.note
+            : 'Mejor equilibrio entre longitud, diámetro y tolerancias.',
         }
       }
       return {
         ...candidate,
-        status: base.status,
+        ...base,
         note: `${base.note} Se elige por ser la opción menos desfavorable.`,
       }
     }

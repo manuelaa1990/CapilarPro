@@ -59,6 +59,14 @@ k     = ηv,ref / [1 − c · (r_ref^(1/n) − 1)]
 
 Así la extrapolación conserva la eficiencia real del compresor en la placa y solo escala por relación de presiones. No se usa una tabla genérica de ηv. Si la capacidad de placa implica una eficiencia fuera del rango físico, la app la limita y **avisa** en lugar de ocultarlo. Lo mismo ocurre con la extrapolación: cuando el ηv del punto requerido choca con `etaMin`/`etaMax`, el resultado lo declara (`targetEfficiencyClamped`), expone el valor pedido (`etaVolumetricTargetRaw`) y emite un aviso con la capacidad derivada frente a la de placa.
 
+En el punto requerido el caudal lo fija el compresor, no la capacidad declarada:
+
+```text
+ṁ  = ηv(PR) · V̇ · ρs        Q0 = ṁ · (hs − hl)
+```
+
+La capacidad `Q0` es una **consecuencia** del punto de operación. La capacidad declarada solo se usa para anclar `ηv,ref` en la placa; no se reimpone como caudal en el punto requerido. Si la capacidad resultante se separa de la de placa, la app lo muestra como información (`capacity-at-target`).
+
 ### 2. Intercambiador succión-líquido (SLHX)
 
 Al activar el SLHX, el usuario selecciona la fracción del capilar que se enrolla sobre la línea de succión (30–70 %) y el diámetro comercial de esa línea. La tabla editable de coeficientes U por diámetro está en `src/data/slhx.json`. El motor estima la longitud requerida para una efectividad de diseño de 0,7 y la limita a la fracción disponible del capilar:
@@ -72,6 +80,8 @@ Lenrollar = min(Lreq, Lcapilar · porcentaje / 100)
 
 La efectividad real limita el calor transferido entre las corrientes; el motor ajusta las entalpías de succión y de entrada al capilar e itera el caudal y la longitud hasta converger, con un máximo de 20 iteraciones. Los coeficientes U son valores aproximados de configuración y no sustituyen datos de ensayo del intercambiador instalado.
 
+El SLHX **no es obligatorio** para dimensionar el capilar. Solo debe activarse si el equipo físico lo incorpora: el modelo base supone un capilar adiabático y un retorno de gas en el estado declarado. Las tablas de fabricante suelen suponer un SLHX de al menos 0,9 m, por lo que el contraste con ellas debe declararlo y, si se quiere reproducir su condición, activar el SLHX o un subenfriamiento equivalente.
+
 ### 3. Capilar 1D adiabático
 
 Para cada diámetro comercial se integra la caída de presión a lo largo del tubo:
@@ -81,6 +91,8 @@ Para cada diámetro comercial se integra la caída de presión a lo largo del tu
 - viscosidad dinámica ponderada por masa;
 - factor de fricción de Churchill (una sola expresión continua en laminar, transición y turbulento) con la rugosidad del tubo;
 - pérdida de entrada y criterio sónico de equilibrio; si el tubo se bloquea antes de la presión de evaporación, la longitud devuelta es la del punto de bloqueo y el resultado lo declara.
+
+El modelo de producción usa fricción homogénea y flujo crítico de equilibrio (HEM), que es conservador: bloquea antes que un capilar real. Para análisis de sensibilidad están disponibles la fricción de Müller-Steinhagen–Heck (`frictionModel: 'muller-steinhagen-heck'`), un retardo de ebullición (`metastableQuality`) y el volumen de momento con deslizamiento de Zivi (`criticalFlowModel: 'zivi-slip'`). Estas opciones no cambian por defecto porque **no existe un juego de parámetros validado con ensayos** que mejorase todas las filas de contraste; se documentan como experimentales en `docs/auditoria-capilar-embraco.md`.
 
 La longitud que agota la presión objetivo es la predicción. El motor compara los diámetros comerciales, descarta longitudes fuera de la ventana práctica y ordena las alternativas.
 

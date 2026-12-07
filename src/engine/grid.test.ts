@@ -5,6 +5,7 @@ import { rankCandidates } from './grid'
 const candidate = (
   diameterMm: number,
   lengthM: number,
+  choked = false,
 ): CapillaryCandidate => ({
   diameterMm,
   lengthM,
@@ -13,7 +14,7 @@ const candidate = (
   inletVelocityMs: 1.2,
   outletQuality: 0.2,
   outletPressureKPa: 140,
-  choked: false,
+  choked,
   status: 'alternative',
   note: '',
 })
@@ -53,6 +54,30 @@ describe('rankCandidates', () => {
     )
 
     expect(ranked[0].lengthM).toBeGreaterThan(options.maxViableLengthM)
+    expect(ranked[0].status).toBe('long')
+    expect(ranked[0].note).toContain('menos desfavorable')
+  })
+
+  it('prefiere un tubo viable bloqueado antes que uno largo no bloqueado', () => {
+    const ranked = rankCandidates(
+      [candidate(0.9, 3.0, true), candidate(0.8, 7.0)],
+      options,
+    )
+
+    expect(ranked[0].diameterMm).toBe(0.9)
+    expect(ranked[0].lengthM).toBeLessThanOrEqual(options.maxViableLengthM)
+    expect(ranked[0].status).toBe('recommended')
+    expect(ranked[0].note).toContain('sónico')
+  })
+
+  it('si todos salen de ventana, prefiere el más cercano aunque se bloquee', () => {
+    const ranked = rankCandidates(
+      [candidate(0.8, 7.0), candidate(0.9, 4.9, true)],
+      options,
+    )
+
+    expect(ranked[0].diameterMm).toBe(0.9)
+    expect(ranked[0].lengthM).toBeLessThan(7.0)
     expect(ranked[0].status).toBe('long')
     expect(ranked[0].note).toContain('menos desfavorable')
   })

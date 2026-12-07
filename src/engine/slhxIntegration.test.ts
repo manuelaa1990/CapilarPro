@@ -94,7 +94,7 @@ describe('SLHX acoplado al capilar (integración)', () => {
     expect(withoutSlhx.capillary.lengthM).toBeGreaterThan(0)
   })
 
-  it('selecciona el diámetro de 0.070" al activar el SLHX', () => {
+  it('mantiene el diámetro comercial y alarga la longitud al activar el SLHX', () => {
     const input = {
       ...defaultInput(),
       slhxPorcentaje: 50,
@@ -103,8 +103,12 @@ describe('SLHX acoplado al capilar (integración)', () => {
     const withoutSlhx = calculate({ ...input, slhxActivo: false })
     const withSlhx = calculate({ ...input, slhxActivo: true })
 
-    expect(withSlhx.capillary.diameterMm).toBe(1.778)
-    expect(withoutSlhx.capillary.diameterMm).toBe(1.905)
+    expect(withSlhx.capillary.diameterMm).toBe(
+      withoutSlhx.capillary.diameterMm,
+    )
+    expect(withSlhx.capillary.lengthM).toBeGreaterThan(
+      withoutSlhx.capillary.lengthM,
+    )
   })
 
   it('propaga el estado y la nota del candidato seleccionado', () => {

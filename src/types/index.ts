@@ -145,6 +145,10 @@ export interface CompressorResult {
   capacityW: number
   etaVolumetricRef: number
   etaVolumetricTarget: number
+  /** ηv pedida por la extrapolación antes del límite físico. */
+  etaVolumetricTargetRaw: number
+  /** `true` cuando la extrapolación de ηv chocó con etaMin/etaMax. */
+  targetEfficiencyClamped: boolean
   clearanceRatio: number
   referencePressureRatio: number
   targetPressureRatio: number

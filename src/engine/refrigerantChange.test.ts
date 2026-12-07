@@ -89,10 +89,13 @@ describe('cambio de refrigerante de diseño a requerido', () => {
       6,
     )
 
-    // Caudal y capacidad se recalculan con el fluido requerido.
+    // Caudal y capacidad se recalculan con el fluido requerido. El caudal lo
+    // fija el compresor (ηv · V_barrido · ρ_succión) y la capacidad es su
+    // consecuencia (m · Δh); no se ancla a la capacidad declarada.
     expect(changed.compressor.massFlowKgS).toBeCloseTo(
-      changed.capacityNormalization.capacityW /
-        (changed.compressor.enthalpyDifference * 1000),
+      changed.compressor.etaVolumetricTarget *
+        changed.compressor.sweptVolumeM3s *
+        changed.compressor.suctionDensity,
       10,
     )
     expect(changed.compressor.etaVolumetricTarget).toBeCloseTo(
@@ -111,7 +114,10 @@ describe('cambio de refrigerante de diseño a requerido', () => {
       design.compressor.massFlowKgS,
       6,
     )
-    expect(changed.compressor.capacityW).toBeCloseTo(
+    // La capacidad del punto ya no tiene por qué coincidir con la capacidad
+    // normalizada de placa: es un resultado del punto de operación.
+    expect(changed.compressor.capacityW).toBeGreaterThan(0)
+    expect(changed.compressor.capacityW).not.toBeCloseTo(
       changed.capacityNormalization.capacityW,
       6,
     )

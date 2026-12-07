@@ -87,6 +87,17 @@ describe('eficiencia volumétrica anclada', () => {
     expect(result.clearanceRatio).toBeGreaterThan(0)
   })
 
+  it('declara y recorta la ηv del punto requerido', () => {
+    const result = anchorVolumetricEfficiency({
+      measuredEtaRef: 0.4,
+      referencePressureRatio: 6,
+      targetPressureRatio: 12,
+    })
+    expect(result.targetClamped).toBe(true)
+    expect(result.etaTargetRaw).toBeLessThan(result.etaTarget)
+    expect(result.etaTarget).toBeCloseTo(0.32, 8)
+  })
+
   it('marca como no anclada una eficiencia fuera del rango físico', () => {
     const result = anchorVolumetricEfficiency({
       measuredEtaRef: 1.4,

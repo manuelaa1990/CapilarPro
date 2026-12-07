@@ -33,6 +33,26 @@ export interface Simulation {
 }
 
 /**
+ * Opciones del modelo bifásico. Por defecto reproduce el comportamiento
+ * histórico (fricción homogénea y equilibrio térmico) para que las sondas
+ * puedan comparar alternativas sin cambiar el resultado de producción.
+ */
+export interface CapillaryModelOptions {
+  frictionModel?: 'homogeneous' | 'muller-steinhagen-heck'
+  /**
+   * Retardo de ebullición: la calidad usada para volumen, fricción y criterio
+   * sónico es `max(0, x - metastableQuality)`. 0 = equilibrio instantáneo.
+   */
+  metastableQuality?: number
+  /**
+   * Criterio de flujo crítico. `equilibrium` usa el volumen específico
+   * homogéneo (HEM). `zivi-slip` usa el volumen de momento con deslizamiento
+   * de Zivi, que eleva el caudal crítico real de un capilar.
+   */
+  criticalFlowModel?: 'equilibrium' | 'zivi-slip'
+}
+
+/**
  * Factor de fricción de Churchill (1977) en convención Darcy.
  *
  * Cubre laminar, transición y turbulento con una sola expresión continua y
@@ -53,6 +73,32 @@ const darcyFrictionFactor = (reynolds: number, relativeRoughness: number) => {
 
 const clamp = (value: number, minimum: number, maximum: number) =>
   Math.min(maximum, Math.max(minimum, value))
+
+/**
+ * Volumen específico de momento para flujo separado con deslizamiento de
+ * Zivi, S = (ρ_l/ρ_g)^(1/3). En x=0 y x=1 se reduce a v_l y v_g.
+ */
+const momentumSpecificVolume = (
+  qualityInput: number,
+  liquidDensity: number,
+  vaporDensity: number,
+): number => {
+  const quality = clamp(qualityInput, 0, 1)
+  if (quality <= 1e-9) return 1 / liquidDensity
+  if (quality >= 1 - 1e-9) return 1 / vaporDensity
+  const slip = Math.cbrt(liquidDensity / Math.max(vaporDensity, 1e-9))
+  const voidFraction =
+    1 /
+    (1 +
+      ((1 - quality) / quality) *
+        (vaporDensity / liquidDensity) *
+        slip)
+  return (
+    (quality * quality) / (voidFraction * vaporDensity) +
+    ((1 - quality) * (1 - quality)) /
+      ((1 - voidFraction) * liquidDensity)
+  )
+}
 
 /**
  * Resuelve la calidad termodinámica local a partir del balance de energía
@@ -110,8 +156,17 @@ const qualityFromEnergy = (
 export const simulateCapillaryLength = (
   diameterMm: number,
   operating: OperatingPoint,
+  model: CapillaryModelOptions = {},
 ): Simulation | null => {
   const config = correlations.capillary
+  const frictionModel =
+    model.frictionModel ?? config.twoPhaseFriction ?? 'homogeneous'
+  const criticalFlowModel =
+    model.criticalFlowModel ?? config.criticalFlow ?? 'equilibrium'
+  const metastableQuality = Math.max(
+    0,
+    model.metastableQuality ?? config.metastableQuality ?? 0,
+  )
   const diameterM = diameterMm / 1000
   const area = (Math.PI / 4) * diameterM * diameterM
   if (area <= 0 || operating.massFlowKgS <= 0) return null
@@ -183,14 +238,20 @@ export const simulateCapillaryLength = (
         massFluxSquared,
         stagnationEnthalpy,
       )
+      // La calidad efectiva retrasa el cambio de fase: el líquido puede
+      // permanecer metaestable por un tiempo corto antes de nuclear. Se usa
+      // el mismo valor para volumen, viscosidad y criterio sónico para que el
+      // modelo siga siendo termodinámicamente consistente.
+      const x0Effective = Math.max(0, x0 - metastableQuality)
+      const x1Effective = Math.max(0, x1 - metastableQuality)
       const volume0 =
         1 / state0.liquidDensity +
-        x0 * (1 / state0.vaporDensity - 1 / state0.liquidDensity)
+        x0Effective * (1 / state0.vaporDensity - 1 / state0.liquidDensity)
       const volume1 =
         1 / state1.liquidDensity +
-        x1 * (1 / state1.vaporDensity - 1 / state1.liquidDensity)
+        x1Effective * (1 / state1.vaporDensity - 1 / state1.liquidDensity)
       const averageVolume = (volume0 + volume1) / 2
-      const averageQuality = clamp((x0 + x1) / 2, 0, 1)
+      const averageQuality = clamp((x0Effective + x1Effective) / 2, 0, 1)
 
       if (
         volume1 > volume0 * 1.2 &&
@@ -209,11 +270,39 @@ export const simulateCapillaryLength = (
         )
       const reynolds = (massFlux * diameterM) / Math.max(viscosity, 1e-9)
       const relativeRoughness = config.tubeRoughnessMm / diameterMm
-      const frictionPressureGradient =
-        (darcyFrictionFactor(reynolds, relativeRoughness) *
-          massFluxSquared *
-          averageVolume) /
-        (2 * diameterM)
+      let frictionPressureGradient: number
+      if (
+        frictionModel === 'muller-steinhagen-heck' &&
+        averageQuality > 1e-6
+      ) {
+        // Müller-Steinhagen & Heck (1986): gradiente bifásico a partir de los
+        // gradientes de líquido y vapor solos con la misma G. Es una
+        // correlación ampliamente usada y sustituye al multiplicador
+        // homogéneo cuando se pide explícitamente.
+        const liquidReynolds =
+          (massFlux * diameterM) / Math.max(middle.muL, 1e-9)
+        const vaporReynolds =
+          (massFlux * diameterM) / Math.max(middle.muV, 1e-9)
+        const liquidGradient =
+          (darcyFrictionFactor(liquidReynolds, relativeRoughness) *
+            massFluxSquared) /
+          (2 * diameterM * Math.max(middle.liquidDensity, 1e-9))
+        const vaporGradient =
+          (darcyFrictionFactor(vaporReynolds, relativeRoughness) *
+            massFluxSquared) /
+          (2 * diameterM * Math.max(middle.vaporDensity, 1e-9))
+        const quality = averageQuality
+        frictionPressureGradient =
+          (liquidGradient + 2 * (vaporGradient - liquidGradient) * quality) *
+            Math.cbrt(1 - quality) +
+          vaporGradient * quality ** 3
+      } else {
+        frictionPressureGradient =
+          (darcyFrictionFactor(reynolds, relativeRoughness) *
+            massFluxSquared *
+            averageVolume) /
+          (2 * diameterM)
+      }
 
       if (
         !Number.isFinite(frictionPressureGradient) ||
@@ -235,17 +324,35 @@ export const simulateCapillaryLength = (
       const specificVolumeGradient =
         analyticVolumeGradient ??
         (volume1 - volume0) / -deltaPressurePa
+      // Con deslizamiento, el flujo crítico se evalúa con el volumen de
+      // momento. El criterio G² > -1/(dv/dP) es el mismo; solo cambia el
+      // gradiente que representa la inercia real de las dos fases.
+      const momentumVolumeGradient =
+        criticalFlowModel === 'zivi-slip'
+          ? (momentumSpecificVolume(
+              x1Effective,
+              state1.liquidDensity,
+              state1.vaporDensity,
+            ) -
+              momentumSpecificVolume(
+                x0Effective,
+                state0.liquidDensity,
+                state0.vaporDensity,
+              )) /
+            -deltaPressurePa
+          : specificVolumeGradient
       // c² = -v²/(dv/dP); unlike v/(dv/dP), this has velocity-squared units.
       const soundSpeedSquared =
-        specificVolumeGradient < 0
-          ? -(averageVolume * averageVolume) / specificVolumeGradient
+        momentumVolumeGradient < 0
+          ? -(averageVolume * averageVolume) / momentumVolumeGradient
           : Number.NaN
       const fluidVelocity = massFlux * averageVolume
       const isSonic =
         Number.isFinite(soundSpeedSquared) &&
         soundSpeedSquared > 0 &&
         fluidVelocity > Math.sqrt(soundSpeedSquared)
-      const momentumFactor = 1 + massFluxSquared * specificVolumeGradient
+      const momentumFactor =
+        1 + massFluxSquared * momentumVolumeGradient
 
       if (!Number.isFinite(momentumFactor)) return null
       if (isSonic) {

@@ -463,9 +463,10 @@ describe('CapilarPro', () => {
         'Conversión de placa LBP → HBP · 1300 W × 2.75 = 3575 W',
       ),
     ).toBeInTheDocument()
-    // Con el balance energético, la capacidad del punto coincide con la
-    // capacidad requerida normalizada.
-    expect(screen.getByText('3575 W')).toBeInTheDocument()
+    // La capacidad del punto ya no coincide con la capacidad normalizada: el
+    // caudal se obtiene de ηv · V_barrido · ρ_succión y la capacidad es su
+    // consecuencia (m · Δh), no una entrada anclada.
+    expect(screen.queryByText('3575 W')).not.toBeInTheDocument()
   })
 
   it('permite declarar y requerir CBP y convierte con física', async () => {

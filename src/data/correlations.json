@@ -20,7 +20,10 @@
     "lengthRangeM": [0.35, 4.5],
     "blendPressureWeight": 0.5,
     "tubeRoughnessMm": 0.0015,
-    "viscosityModel": "mass-weighted-dynamic"
+    "viscosityModel": "mass-weighted-dynamic",
+    "twoPhaseFriction": "homogeneous",
+    "criticalFlow": "equilibrium",
+    "metastableQuality": 0
   },
   "uncertainty": {
     "nameplateCapacity": 0.05,
