@@ -2,6 +2,8 @@ import {
   ChevronRight,
   CircleAlert,
   Download,
+  Droplets,
+  Flame,
   Gauge,
   ShieldCheck,
   Thermometer,
@@ -10,6 +12,7 @@ import {
 import clsx from 'clsx'
 import type {
   CalculationResult,
+  CalculationDiagnostics,
 } from '../types'
 import { UnitToggle } from './UnitToggle'
 import { fmt } from '../lib/format'
@@ -194,6 +197,169 @@ const Metric = ({
     )}
   </div>
 )
+
+type DiagnosticTone = 'ok' | 'info' | 'warn' | 'critical' | 'unknown'
+
+const toneBadge: Record<DiagnosticTone, string> = {
+  ok: 'bg-mint-400/15 text-mint-300',
+  info: 'bg-sky-400/15 text-sky-200',
+  warn: 'bg-ember-400/15 text-ember-400',
+  critical: 'bg-red-400/15 text-red-300',
+  unknown: 'bg-white/[0.06] text-white/60',
+}
+
+const DiagnosticTile = ({
+  icon: Icon,
+  label,
+  value,
+  sub,
+  status,
+  tone,
+  hint,
+}: {
+  icon: typeof Gauge
+  label: string
+  value: string
+  sub: string
+  status: string
+  tone: DiagnosticTone
+  hint: string
+}) => (
+  <div
+    className="min-w-0 rounded-xl border border-white/[0.06] bg-white/[0.03] px-2.5 py-2"
+    title={hint}
+  >
+    <div className="flex items-center justify-between gap-1">
+      <span className="flex min-w-0 items-center gap-1 text-[8px] font-bold uppercase tracking-[0.1em] text-white/60">
+        <Icon size={10} className="shrink-0" />
+        <span className="truncate">{label}</span>
+      </span>
+      <span
+        className={clsx(
+          'shrink-0 rounded px-1 py-0.5 text-[7px] font-bold uppercase tracking-wide',
+          toneBadge[tone],
+        )}
+      >
+        {status}
+      </span>
+    </div>
+    <div className="mt-1 font-mono text-[15px] font-medium leading-none text-white/90">
+      {value}
+    </div>
+    <div className="mt-1 truncate text-[8px] leading-tight text-white/60" title={sub}>
+      {sub}
+    </div>
+  </div>
+)
+
+const OperationPanel = ({
+  diagnostics,
+}: {
+  diagnostics: CalculationDiagnostics
+}) => {
+  const superheatTone: DiagnosticTone =
+    diagnostics.superheatStatus === 'critical-low'
+      ? 'critical'
+      : diagnostics.superheatStatus === 'low'
+        ? 'warn'
+        : diagnostics.superheatStatus === 'high'
+          ? 'info'
+          : 'ok'
+  const superheatLabel =
+    diagnostics.superheatStatus === 'critical-low'
+      ? 'crítico'
+      : diagnostics.superheatStatus === 'low'
+        ? 'bajo'
+        : diagnostics.superheatStatus === 'high'
+          ? 'alto'
+          : 'en banda'
+
+  const subcoolingTone: DiagnosticTone =
+    diagnostics.subcoolingStatus === 'ok' ? 'ok' : 'info'
+  const subcoolingLabel =
+    diagnostics.subcoolingStatus === 'low'
+      ? 'bajo'
+      : diagnostics.subcoolingStatus === 'high'
+        ? 'alto'
+        : 'en banda'
+
+  const dischargeTone: DiagnosticTone =
+    diagnostics.dischargeStatus === 'critical'
+      ? 'critical'
+      : diagnostics.dischargeStatus === 'warning'
+        ? 'warn'
+        : diagnostics.dischargeStatus === 'elevated'
+          ? 'info'
+          : diagnostics.dischargeStatus === 'ok'
+            ? 'ok'
+            : 'unknown'
+  const dischargeLabel =
+    diagnostics.dischargeStatus === 'critical'
+      ? 'crítico'
+      : diagnostics.dischargeStatus === 'warning'
+        ? 'alto'
+        : diagnostics.dischargeStatus === 'elevated'
+          ? 'elevado'
+          : diagnostics.dischargeStatus === 'ok'
+            ? 'normal'
+            : 'sin dato'
+  const dischargeValue =
+    diagnostics.dischargeTemperatureC === null
+      ? '—'
+      : `${fmt(diagnostics.dischargeTemperatureC, 0)} °C`
+  const dischargeMethod =
+    diagnostics.dischargeModel === 'entropy'
+      ? `entropía + ${fmt(diagnostics.dischargeMotorHeatK, 0)} K motor`
+      : diagnostics.dischargeModel === 'polytropic'
+        ? 'politrópica'
+        : 'sin estimación'
+  const dischargeHint =
+    diagnostics.dischargeTemperatureC === null
+      ? 'No se pudo estimar la temperatura de descarga con los datos disponibles.'
+      : `Isentrópica ${fmt(diagnostics.dischargeIsentropicTemperatureC ?? 0, 0)} °C · η ${fmt(diagnostics.dischargeIsentropicEfficiency ?? 0, 2)} · ${dischargeMethod}. Estimación con ±10 K; confirma con sonda en la descarga.`
+
+  return (
+    <div className="rounded-2xl border border-white/[0.07] p-3">
+      <div className="mb-2 flex items-center justify-between">
+        <span className="text-[9px] font-bold uppercase tracking-[0.14em] text-white/60">
+          Operación
+        </span>
+        <span className="font-mono text-[8px] text-white/50">
+          SH · SC · descarga
+        </span>
+      </div>
+      <div className="grid grid-cols-3 gap-2">
+        <DiagnosticTile
+          icon={Thermometer}
+          label="SH"
+          value={`${fmt(diagnostics.superheatK, 1)} K`}
+          sub={`banda ${fmt(diagnostics.superheatMinK, 0)}–${fmt(diagnostics.superheatMaxK, 0)} K`}
+          status={superheatLabel}
+          tone={superheatTone}
+          hint={`Recalentamiento en la succión. Régimen ${diagnostics.operatingRegime}, objetivo ${fmt(diagnostics.superheatTargetK, 1)} K frente a ${fmt(diagnostics.suctionTemperatureC, 1)} °C de succión.`}
+        />
+        <DiagnosticTile
+          icon={Droplets}
+          label="SC"
+          value={`${fmt(diagnostics.subcoolingK, 1)} K`}
+          sub={`campo ${fmt(diagnostics.subcoolingMinK, 0)}–${fmt(diagnostics.subcoolingMaxK, 0)} K`}
+          status={subcoolingLabel}
+          tone={subcoolingTone}
+          hint="Subenfriamiento de diseño. El cálculo respeta el valor introducido aunque venga de un ensayo."
+        />
+        <DiagnosticTile
+          icon={Flame}
+          label="DESCARGA"
+          value={dischargeValue}
+          sub={dischargeMethod}
+          status={dischargeLabel}
+          tone={dischargeTone}
+          hint={dischargeHint}
+        />
+      </div>
+    </div>
+  )
+}
 
 const AlternativeRow = ({
   candidate,
@@ -398,6 +564,8 @@ export const ResultCard = ({
             value={`${fmt(capillary.outletQuality * 100, 0)}%`}
           />
         </div>
+
+        <OperationPanel diagnostics={result.diagnostics} />
 
         <div className="rounded-2xl border border-white/[0.07] p-3">
           <div className="mb-1 flex items-center justify-between">

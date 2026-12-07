@@ -96,7 +96,21 @@ El modelo de producción usa fricción homogénea y flujo crítico de equilibrio
 
 La longitud que agota la presión objetivo es la predicción. El motor compara los diámetros comerciales, descarta longitudes fuera de la ventana práctica y ordena las alternativas.
 
-### 4. Incertidumbre
+### 4. Avisos de campo
+
+Los umbrales de instalación viven en `src/data/fieldRules.json` y se evalúan como **avisos, nunca como bloqueos**. El archivo declara `status: "heuristic-unvalidated"` porque sus cifras son práctica de taller pendiente de ensayo:
+
+- **Recalentamiento (SH)**: se mide en la succión del compresor y la banda se elige por el régimen real de evaporación, no solo por la etiqueta de aplicación. Con capilar no hay control de SH, por eso el mínimo debe cubrir el pull-down. Hay dos perfiles en el JSON: `protective` (por defecto, mínimo LBP 5 K) y `fast-return` (mínimo LBP 4 K, más riesgo de líquido).
+- **Subenfriamiento (SC)**: se avisa por debajo de 1 K (gas flash) y por encima de 10 K, con los escenarios habituales (estático 2–4 K, fan de hierro 4–7 K, fan de cobre 6–10 K). El cálculo respeta el SC introducido, incluido el de un ensayo, para no romper el contraste con la placa.
+- **Cruce de régimen**: la severidad depende de la dirección. Bajar un régimen es `warning`; bajar dos o más es `critical`; subir uno es `info`; subir dos o más es `warning`. La relación de presiones esperada se calcula con las propiedades del refrigerante en las condiciones estándar del régimen requerido; no hay una tabla fija de RC por refrigerante.
+- **Descarga**: se estima invirtiendo la **entropía real de las tablas** y sumando **10 K de calor de motor** a la succión, con caída a compresión politrópica si la inversión no converge. La eficiencia isentrópica es 0,70. Los presets son `default` (105 / 115 / 135 °C) y `mineral-oil` (crítico 130 °C). Es una estimación con ±10 K, no una medida.
+- **Flujo másico y diámetro**: se avisa si `G` supera la banda orientativa o si el diámetro elegido queda por debajo del piso por cilindrada. El piso se corrige por régimen (factor 0,85 en LBP). El mensaje propone subir de diámetro o dividir en paralelo.
+
+Ninguno de estos avisos altera el caudal, la capacidad ni la longitud calculada.
+
+La tarjeta de resultados muestra estos valores en el bloque **Operación**: SH en la succión con su banda y régimen, SC de diseño con el rango de campo, y descarga estimada con su estado y el método usado (entropía o politrópica). El número visible sale del mismo cálculo que dispara el aviso, así que ambos no pueden discrepar. El reporte PDF incluye las mismas filas.
+
+### 5. Incertidumbre
 
 Las contribuciones se combinan en cuadratura (RSS):
 

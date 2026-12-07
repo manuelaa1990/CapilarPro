@@ -20,6 +20,11 @@ import {
   type OperatingPoint,
   type Simulation,
 } from './capillary'
+import {
+  fieldDiagnostics,
+  fieldRuleWarnings,
+  type FieldRuleContext,
+} from './fieldRules'
 import { fingerprintOf } from './fingerprint'
 import { rankCandidates } from './grid'
 import { calculateSlhxTransfer } from './slhx'
@@ -557,6 +562,20 @@ export const calculate = (
     capacityAnchored: efficiency.anchored,
   })
 
+  const fieldContext: FieldRuleContext = {
+    input: calculationInput,
+    requiredRefrigerantId,
+    pressureRatio: targetPressureRatio,
+    suctionTemperatureC: targetSuction.temperatureC,
+    suctionPressureKPa: targetSaturation.pressureKPa,
+    dischargePressureKPa: targetCondSaturation.pressureKPa,
+    evaporationTemperatureC: targetSaturation.temperatureC,
+    cpVapourKJkgK: targetSaturation.cpV,
+    massFluxKgM2s: capillary.massFluxKgM2s,
+    diameterMm: capillary.diameterMm,
+  }
+  const diagnostics = fieldDiagnostics(fieldContext)
+
   const base: Omit<CalculationResult, 'warnings'> = {
     version: appMeta.modelVersion,
     calculatedAt: (options.now ?? new Date()).toISOString(),
@@ -598,6 +617,7 @@ export const calculate = (
         }
       : null,
     uncertainty,
+    diagnostics,
     references: {
       model: `${appMeta.modelVersion} · anclaje ηv + capilar 1D`,
       properties: appMeta.propertySource,
@@ -610,6 +630,7 @@ export const calculate = (
     warnings: [
       ...capacityNormalization.warnings,
       ...warningsFor(calculationInput, base),
+      ...fieldRuleWarnings(fieldContext, diagnostics),
     ],
   }
 }

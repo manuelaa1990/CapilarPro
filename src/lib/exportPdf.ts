@@ -71,8 +71,19 @@ const compressorRows = (result: CalculationResult): PdfRow[] => {
 }
 
 const technicalRows = (result: CalculationResult): PdfRow[] => {
-  const { compressor, capillary } = result
+  const { compressor, capillary, diagnostics } = result
   return [
+    [
+      'SH en la succión',
+      `${fmt(diagnostics.superheatK, 1)} K (${diagnostics.operatingRegime}, banda ${fmt(diagnostics.superheatMinK, 0)}–${fmt(diagnostics.superheatMaxK, 0)} K)`,
+    ],
+    ['SC de diseño', `${fmt(diagnostics.subcoolingK, 1)} K`],
+    [
+      'Descarga estimada',
+      diagnostics.dischargeTemperatureC === null
+        ? 'Sin estimación'
+        : `${fmt(diagnostics.dischargeTemperatureC, 0)} °C (${diagnostics.dischargeModel === 'entropy' ? 'entropía real' : 'politrópica'}, ±10 K)`,
+    ],
     [
       'Capacidad calculada',
       `${fmtKW(compressor.capacityW)} (ηv ${fmt(compressor.etaVolumetricTarget * 100, 1)} %)`,

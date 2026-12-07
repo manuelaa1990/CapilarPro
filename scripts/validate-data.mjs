@@ -154,6 +154,90 @@ check(
   'La incertidumbre del modelo de capilar está fuera de rango',
 )
 
+const fieldRules = await readJson('fieldRules.json')
+const fieldApplications = ['LBP', 'MBP', 'CBP', 'HBP']
+const superheatProfiles = fieldRules.superheat?.profiles ?? {}
+check(
+  Object.keys(superheatProfiles).length >= 1,
+  'fieldRules: debe existir al menos un perfil de SH',
+)
+check(
+  Boolean(superheatProfiles[fieldRules.superheat?.activeProfile]),
+  `fieldRules: el perfil de SH activo no existe (${fieldRules.superheat?.activeProfile})`,
+)
+for (const [profileName, profile] of Object.entries(superheatProfiles)) {
+  for (const application of fieldApplications) {
+    const band = profile?.[application]
+    check(Boolean(band), `fieldRules: falta SH ${application} en ${profileName}`)
+    if (band) {
+      check(
+        band.criticalMinK >= 0 &&
+          band.criticalMinK < band.minK &&
+          band.minK < band.targetK &&
+          band.targetK <= band.maxK,
+        `fieldRules: banda de SH incoherente ${application}/${profileName}`,
+      )
+    }
+  }
+}
+check(
+  fieldRules.subcooling?.fieldMinK >= 0 &&
+    fieldRules.subcooling.fieldMinK < fieldRules.subcooling.fieldMaxK &&
+    fieldRules.subcooling.scenarios.every(
+      (scenario) => scenario.minK >= 0 && scenario.minK < scenario.maxK,
+    ),
+  'fieldRules: bandas de subenfriamiento incoherentes',
+)
+const dischargePresets = fieldRules.discharge?.presets ?? {}
+check(
+  Object.keys(dischargePresets).length >= 1,
+  'fieldRules: debe existir al menos un preset de descarga',
+)
+check(
+  Boolean(dischargePresets[fieldRules.discharge?.activePreset]),
+  `fieldRules: el preset de descarga activo no existe (${fieldRules.discharge?.activePreset})`,
+)
+for (const [presetName, preset] of Object.entries(dischargePresets)) {
+  check(
+    preset.infoC < preset.warningC && preset.warningC < preset.criticalC,
+    `fieldRules: umbrales de descarga incoherentes en ${presetName}`,
+  )
+}
+check(
+  fieldRules.discharge.isentropicEfficiency > 0.4 &&
+    fieldRules.discharge.isentropicEfficiency <= 0.95,
+  'fieldRules: eficiencia isentrópica de descarga fuera de rango',
+)
+check(
+  fieldRules.discharge.suctionMotorHeatK >= 0 &&
+    fieldRules.discharge.suctionMotorHeatK <= 30,
+  'fieldRules: calor de motor fuera de rango',
+)
+check(
+  fieldRules.massFlux.cautionKgM2s > 0 &&
+    fieldRules.massFlux.cautionKgM2s < fieldRules.massFlux.maxKgM2s,
+  'fieldRules: umbrales de flujo másico incoherentes',
+)
+for (const application of fieldApplications) {
+  const factor = fieldRules.diameterFloor?.regimeFactor?.[application]
+  check(
+    Number.isFinite(factor) && factor > 0.5 && factor <= 1.5,
+    `fieldRules: factor de régimen inválido para ${application}`,
+  )
+}
+let previousFloor = 0
+let previousDiameter = 0
+for (const tier of fieldRules.diameterFloor.tiers) {
+  check(
+    tier.maxDisplacementCm3 > previousFloor &&
+      tier.minDiameterMm > 0 &&
+      tier.minDiameterMm >= previousDiameter,
+    `fieldRules: piso de diámetro incoherente en ${tier.maxDisplacementCm3} cm³`,
+  )
+  previousFloor = tier.maxDisplacementCm3
+  previousDiameter = tier.minDiameterMm
+}
+
 const STEP = 1
 for (const fluid of supported) {
   const table = tables[fluid]

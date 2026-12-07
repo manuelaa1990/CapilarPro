@@ -218,6 +218,47 @@ export interface CalculationWarning {
   message: string
 }
 
+export type SuperheatStatus = 'critical-low' | 'low' | 'ok' | 'high'
+
+export type SubcoolingStatus = 'low' | 'ok' | 'high'
+
+export type DischargeStatus =
+  | 'critical'
+  | 'warning'
+  | 'elevated'
+  | 'ok'
+  | 'unknown'
+
+export type DischargeModel = 'entropy' | 'polytropic'
+
+/** Diagnóstico de instalación calculado junto al resultado, no bloqueante. */
+export interface CalculationDiagnostics {
+  /** Temperatura real de succión usada por el compresor (incluye SLHX). */
+  suctionTemperatureC: number
+  /** SH medido en la succión. */
+  superheatK: number
+  /** Régimen real derivado de la evaporación (banda de SH aplicada). */
+  operatingRegime: CompressorApplication
+  /** Objetivo de la banda activa para el régimen de operación. */
+  superheatTargetK: number
+  superheatMinK: number
+  superheatMaxK: number
+  superheatCriticalMinK: number
+  superheatStatus: SuperheatStatus
+  /** SC de diseño introducido. */
+  subcoolingK: number
+  subcoolingMinK: number
+  subcoolingMaxK: number
+  subcoolingStatus: SubcoolingStatus
+  /** Descarga estimada; null si no se pudo estimar. */
+  dischargeTemperatureC: number | null
+  dischargeIsentropicTemperatureC: number | null
+  dischargeIsentropicEfficiency: number | null
+  dischargeMotorHeatK: number
+  dischargeModel: DischargeModel | null
+  dischargeStatus: DischargeStatus
+}
+
 export interface CapacityNormalization {
   /** Capacidad tal como se declaró en la placa, en W. */
   originalCapacityW: number
@@ -264,6 +305,8 @@ export interface CalculationResult {
     suctionDiameterM: number
   } | null
   uncertainty: UncertaintyResult
+  /** Diagnóstico de SH, SC y descarga mostrado junto al resultado. */
+  diagnostics: CalculationDiagnostics
   warnings: CalculationWarning[]
   references: {
     model: string

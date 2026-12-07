@@ -254,10 +254,12 @@ equipo real lo tenga; déjalo apagado cuando no.
 
 ## 6. Verificación
 
-- `npm test`: **107/107** pruebas (se actualizaron las expectativas de caudal y
-  de capacidad al modelo ηv y se añadió la cobertura del recorte de ηv).
+- `npm test`: **129/129** pruebas (se actualizaron las expectativas de caudal y
+  de capacidad al modelo ηv, se añadió la cobertura del recorte de ηv y los
+  tests de avisos de campo en `fieldRules.test.ts`).
 - `npx tsc -b --pretty false`: sin errores.
 - `npm run lint`: sin errores.
+- `npm run data:validate`: incluye la validación de `fieldRules.json`.
 - Sondas temporales eliminadas.
 - Se mantienen intactas la corrección de inversión diseño/requerida y la
   integración CBP.
@@ -294,3 +296,74 @@ equipo real lo tenga; déjalo apagado cuando no.
   con ensayos y no se usan por defecto.
 - La comparación es a diámetro de tabla; la elección comercial del motor puede
   caer en el diámetro vecino por la lista de medidas disponible.
+
+## 9. Avisos de campo (reglas no normativas)
+
+Se añadió `src/data/fieldRules.json` y `src/engine/fieldRules.ts` para emitir
+avisos de instalación sin bloquear el cálculo. El archivo se declara como
+`heuristic-unvalidated`: sus umbrales son práctica de taller, no norma.
+
+Decisiones tomadas frente a la propuesta inicial de "SC ≤ 10 K, SH por régimen
+y tabla de RC":
+
+- El **SC** se trata como escenario (estático 2–4 K, fan de hierro 4–7 K, fan de
+  cobre 6–10 K). Se avisa por debajo de 1 K (gas flash) y por encima de 10 K, pero
+  se respeta el valor de ensayo para no romper el contraste con la placa.
+- El **SH** se evalúa en la succión y con el régimen real derivado de la
+  evaporación, no solo con la etiqueta de aplicación. Hay dos perfiles:
+  `protective` (LBP 5/8/12 K, crítico < 2 K) y `fast-return` (LBP 4/6,5/10 K).
+  Un capilar no controla el SH, así que el mínimo debe cubrir el pull-down.
+- El **RC** no se tabula por refrigerante. La relación de presiones esperada se
+  calcula con las propiedades del fluido en las condiciones estándar del
+  régimen requerido. Un RC alto en LBP es normal, no una alarma. El cruce de
+  régimen gradúa la severidad por dirección: bajar un paso es `warning`, bajar
+  dos o más es `critical`, subir es `info`/`warning`.
+
+Relación de presiones real a 54,4 °C de condensación (calculada, no tabulada):
+
+| Refrigerante | HBP (7,2 °C) | MBP (−6,7 °C) | LBP (−23,3 °C) |
+|---|---:|---:|---:|
+| R134a | 3,90 | 6,44 | 12,80 |
+| R404A | 3,40 | 5,29 | 9,64 |
+| R290 | 3,20 | 4,90 | 8,69 |
+| R600a | 3,79 | 6,20 | 12,11 |
+| R22 | 3,43 | 5,39 | 9,95 |
+| R407C | 4,16 | 6,76 | 13,11 |
+
+Lo que de verdad protege al compresor no es el RC, sino la **temperatura de
+descarga** y el **enfriamiento del motor** por baja densidad de succión. La
+estimación de descarga se mejoró en dos pasos:
+
+1. inversión de la **entropía real** de las tablas para obtener la temperatura
+   isentrópica a la presión de descarga;
+2. **calor de motor**: se suman 10 K a la succión antes de comprimir, porque en
+   un hermético el gas pasa por el bobinado. Si la inversión de entropía no
+   converge, cae a compresión politrópica con cp de saturación.
+
+Esto no toca el capilar: diámetro, longitud y caudal son idénticos. Solo cambia
+la temperatura estimada y, con ella, el aviso de descarga. Comparativa a 45 °C de
+condensación (politrópica sin motor → entropía + 10 K):
+
+| Caso | Capilar | Descarga simple | Descarga mejorada | Aviso |
+|---|---|---:|---:|---|
+| R134a −5/45 (default) | 1,219 mm × 2,22 m | 67 °C | 93 °C | ninguno |
+| R134a MBP→LBP | 0,787 mm × 1,48 m | 85 °C | 107 °C | `info` |
+| R22 HBP→LBP | 0,787 mm × 1,47 m | 120 °C | 146 °C | `critical` |
+| R407C HBP→LBP | 0,787 mm × 2,10 m | 102 °C | 134 °C | `warning` |
+| R404A LBP nativo | 0,914 mm × 1,75 m | 69 °C | 104 °C | ninguno |
+
+Presets de descarga: `default` (105/115/135 °C) y `mineral-oil`
+(105/115/130 °C). El piso de diámetro por cilindrada se corrige con factor 0,85
+en LBP, para no marcar como peligrosos capilares normales de media y alta
+temperatura.
+
+La tarjeta de resultados muestra el diagnóstico en el bloque **Operación**:
+SH con banda y régimen, SC con rango de campo y descarga estimada con su
+método. `calculate` construye un único `diagnostics` y lo pasa tanto a la
+tarjeta como a `fieldRuleWarnings`, de modo que el número visible y la
+severidad del aviso salen del mismo cálculo. El PDF exporta las mismas filas.
+
+Pendiente de validación con banco: umbrales de descarga, flujo másico y piso de
+diámetro por cilindrada. Las cifras del chat de Gemini (0,042" × 1,65 m,
+G = 5890 kg/m²s, ηv 46,2 %) no se incorporaron como datos.
+

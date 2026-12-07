@@ -1,0 +1,76 @@
+{
+  "schemaVersion": 2,
+  "updatedAt": "2026-12-07",
+  "status": "heuristic-unvalidated",
+  "note": "Reglas de campo para avisos, no límites normativos. El SH se mide en la succión del compresor. Los umbrales de descarga, flujo másico y diámetro mínimo son heurísticas de taller pendientes de validación con ensayos de banco.",
+  "superheat": {
+    "note": "Bandas de recalentamiento útil en la succión del compresor. En un capilar no hay control de SH: el mínimo debe cubrir el pull-down y la carga alta. 'protective' protege el compresor; 'fast-return' prioriza retorno frío y rápido con más riesgo de líquido.",
+    "activeProfile": "protective",
+    "lowSeverity": "warning",
+    "highSeverity": "info",
+    "profiles": {
+      "protective": {
+        "LBP": { "criticalMinK": 2, "minK": 5, "targetK": 8, "maxK": 12 },
+        "MBP": { "criticalMinK": 2, "minK": 4, "targetK": 7, "maxK": 10 },
+        "CBP": { "criticalMinK": 1, "minK": 4, "targetK": 6, "maxK": 9 },
+        "HBP": { "criticalMinK": 1, "minK": 3, "targetK": 5, "maxK": 8 }
+      },
+      "fast-return": {
+        "LBP": { "criticalMinK": 1, "minK": 4, "targetK": 6.5, "maxK": 10 },
+        "MBP": { "criticalMinK": 1, "minK": 4, "targetK": 7, "maxK": 10 },
+        "CBP": { "criticalMinK": 1, "minK": 4, "targetK": 6.5, "maxK": 10 },
+        "HBP": { "criticalMinK": 0, "minK": 3, "targetK": 6, "maxK": 9 }
+      }
+    }
+  },
+  "subcooling": {
+    "note": "El subenfriamiento es el resultado del condensador y la carga, no una entrada que se pueda imponer. En campo se ve entre 1 y 10 K; el valor de ensayo puede ser mayor y se respeta al contrastar con la placa.",
+    "fieldMinK": 1,
+    "fieldMaxK": 10,
+    "lowSeverity": "info",
+    "severity": "info",
+    "scenarios": [
+      { "id": "static", "label": "Condensador estático", "minK": 2, "maxK": 4 },
+      { "id": "iron-fan", "label": "Fan de hierro", "minK": 4, "maxK": 7 },
+      { "id": "copper-fan", "label": "Fan de cobre", "minK": 6, "maxK": 10 }
+    ]
+  },
+  "crossRegime": {
+    "note": "Usar un compresor declarado para un régimen en otro distinto. Bajar de régimen (más frío) castiga el enfriamiento del motor y dispara la descarga; subir de régimen (más cálido) sobrecarga el motor y el aceite. La severidad depende de la dirección y del número de pasos.",
+    "downOneStepSeverity": "warning",
+    "downMultiStepSeverity": "critical",
+    "upOneStepSeverity": "info",
+    "upMultiStepSeverity": "warning",
+    "noteAboutPressureRatio": "La relación de presiones esperada se calcula con las propiedades del refrigerante en las condiciones estándar del régimen requerido; no se usa una tabla fija por refrigerante."
+  },
+  "discharge": {
+    "note": "Temperatura de descarga estimada con entropía real de las tablas y un término de calor de motor; si la inversión de entropía falla, cae a compresión politrópica. No sustituye una medida en la línea de descarga.",
+    "activePreset": "default",
+    "isentropicEfficiency": 0.7,
+    "suctionMotorHeatK": 10,
+    "presets": {
+      "default": { "infoC": 105, "warningC": 115, "criticalC": 135 },
+      "mineral-oil": { "infoC": 105, "warningC": 115, "criticalC": 130 }
+    }
+  },
+  "massFlux": {
+    "note": "Flujo másico por área del capilar. Valores altos indican un tubo demasiado estrecho para el caudal del compresor. La banda es orientativa: el bloqueo sónico también fija el flujo.",
+    "cautionKgM2s": 4500,
+    "maxKgM2s": 5800,
+    "cautionSeverity": "info",
+    "maxSeverity": "warning"
+  },
+  "diameterFloor": {
+    "note": "Piso de diámetro interior por cilindrada del compresor, corregido por régimen. Es una heurística de taller: un capilar por debajo del piso suele ahogar el evaporador y el enfriamiento del motor. Verifica siempre el retorno de aceite y la descarga; considera capilares en paralelo.",
+    "severity": "warning",
+    "regimeFactor": { "LBP": 0.85, "MBP": 1, "CBP": 1, "HBP": 1 },
+    "tiers": [
+      { "maxDisplacementCm3": 5, "minDiameterMm": 0.66 },
+      { "maxDisplacementCm3": 8, "minDiameterMm": 0.787 },
+      { "maxDisplacementCm3": 12, "minDiameterMm": 0.914 },
+      { "maxDisplacementCm3": 18, "minDiameterMm": 1.067 },
+      { "maxDisplacementCm3": 26, "minDiameterMm": 1.219 },
+      { "maxDisplacementCm3": 40, "minDiameterMm": 1.372 }
+    ]
+  }
+}

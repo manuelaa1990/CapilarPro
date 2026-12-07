@@ -70,6 +70,10 @@ describe('CapilarPro', () => {
       screen.getByRole('heading', { name: /Del dato de placa al capilar/i }),
     ).toBeInTheDocument()
     expect(await screen.findByText('SELECCIÓN')).toBeInTheDocument()
+    expect(screen.getByText('Operación')).toBeInTheDocument()
+    expect(screen.getByText('SH')).toBeInTheDocument()
+    expect(screen.getByText('SC')).toBeInTheDocument()
+    expect(screen.getByText('DESCARGA')).toBeInTheDocument()
     expect(screen.queryByText(/°C evaporación/i)).not.toBeInTheDocument()
     expect(screen.queryByText(/°C condensación/i)).not.toBeInTheDocument()
     const plateRatio = screen.getByText(/^placa /)
